@@ -72,9 +72,8 @@ const text = (frame: Uint8Array | string): string =>
  * the unique key and is treated as success, so a flaky connection cannot write
  * the same frames twice (which would duplicate the reply on replay).
  *
- * Returns false when the frames could not be written. The caller logs once and
- * forwards anyway: a database outage must not freeze the person's stream, and
- * the gap is visible in the journal log rather than silent.
+ * Logs a terminal write failure and returns false. The relay forwards anyway:
+ * a database outage must not freeze the person's stream.
  */
 export async function appendTurnFrames(sessionId: string, turnId: string, seq: number, frames: Array<Uint8Array | string>): Promise<boolean> {
   if (frames.length === 0) return true
@@ -283,13 +282,8 @@ export class TurnJournalWriter {
   /**
    * Write these frames and resolve once they are durable.
    *
-   * `false` means the last write failed; the caller forwards anyway (see
-   * `appendTurnFrames`) and this writer stops trying to log the same failure.
-   *
-   * Once an insert is terminally dead it can never succeed again (the parent
-   * row is gone, the model is unsupported, …), so every later batch is refused
-   * without an insert: the journal logs one warn and one doomed insert per
-   * turn, not one of each per batch.
+   * `appendTurnFrames` logs the first terminal failure. From then on, return
+   * `false` without another insert or warning. The relay still forwards the frames.
    */
   async append(frames: Array<Uint8Array | string>): Promise<boolean> {
     if (this.failed) return false
@@ -299,7 +293,6 @@ export class TurnJournalWriter {
     if (!ok) {
       this.failed = true
       this.failedAtSeq = seq
-      console.warn(`[ChatTurnJournal] Journalling disabled for turn ${this.turnId} at seq ${seq} after a failed insert`)
     }
     return ok
   }

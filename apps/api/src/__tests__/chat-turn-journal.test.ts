@@ -161,7 +161,8 @@ describe('a dead journal stays dead (#2293)', () => {
 
       expect(results).toEqual([false, false, false, false, false])
       expect(inserts).toBe(1)
-      expect(warns.filter((line) => line.includes('Journalling disabled for turn'))).toHaveLength(1)
+      expect(warns).toHaveLength(1)
+      expect(warns[0]).toContain(`JOURNAL WRITE FAILED session=${session} turn=${turn} seq=0`)
       expect(writer.dead).toBe(true)
       expect(writer.deadAtSeq).toBe(0)
       // The closing log line must not read as a healthy journal.
